@@ -1,3 +1,4 @@
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import {getDatabase, ref, get, set, onValue, runTransaction, onDisconnect} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-database.js";
 
@@ -14,6 +15,18 @@ const firebaseConfig={
 
 const app=initializeApp(firebaseConfig);
 const db=getDatabase(app);
+const auth=getAuth(app);
+let authPending=null;
+async function requireOnlineIdentity(){
+  await withTimeout(auth.authStateReady());
+  if(!auth.currentUser){
+    authPending??=signInAnonymously(auth).finally(()=>{authPending=null});
+    await withTimeout(authPending);
+  }
+  if(!auth.currentUser?.uid)throw new Error("Firebase 인증을 완료하지 못했습니다.");
+  clientId=auth.currentUser.uid;
+  return clientId;
+}
 window.__fwBooted=true;
 
 onValue(ref(db,".info/connected"),snap=>{
@@ -94,7 +107,7 @@ function normalizeSettings(raw){
 const DEFAULT_SETTINGS=normalizeSettings({});
 
 /* 탭을 열 때마다 새 ID */
-const clientId=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36));
+let clientId=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36));
 
 let roomCode="";
 let roomRef=null;
@@ -137,7 +150,7 @@ function withTimeout(p,ms=12000){
 function explainError(e){
   const raw=String((e&&(e.code||e.message))||e);
   if(/permission/i.test(raw)){
-    return "Firebase 보안 규칙 때문에 접근이 거부되었습니다 (permission_denied).\nRealtime Database → 규칙에서 pianoRooms 경로의 읽기/쓰기를 허용해주세요.";
+    return "Firebase 보안 규칙 때문에 접근이 거부되었습니다. 로그인과 방 코드를 확인하세요. 예전 버전의 방이라면 새 방을 만들어 주세요.";
   }
   if(/timeout/i.test(raw)){
     return "서버 응답이 없습니다.\n인터넷 연결, databaseURL 설정, 방화벽/VPN을 확인해주세요.";
@@ -196,7 +209,9 @@ function tx(ref_,fn){
   return runTransaction(ref_,cur=>{
     if(cur===null)return cur;
     normalize(cur);
-    return fn(cur);
+    const result=fn(cur);
+    if(result?.logs)result.logs=result.logs.slice(-80);
+    return result;
   });
 }
 
@@ -278,24 +293,23 @@ async function createRoom(){
   myName=(document.getElementById("myName").value.trim()||"플레이어 1").slice(0,12);
   setBusy(true);
   try{
-    let code="";
+    await requireOnlineIdentity();
+    let code="", r=null;
     for(let i=0;i<20;i++){
-      const c=makeCode();
-      const snap=await withTimeout(get(ref(db,ROOT+"/"+c)));
-      if(!snap.exists()){code=c;break;}
+      const candidate=makeCode(), target=ref(db,ROOT+"/"+candidate);
+      try{
+        const snap=await withTimeout(get(target));
+        if(snap.exists())continue;
+        const initial={...initialState([makePlayer(myName)]),authVersion:2};
+        const result=await withTimeout(runTransaction(target,cur=>cur===null?initial:undefined,{applyLocally:false}));
+        if(result.committed&&result.snapshot.exists()){code=candidate;r=target;break;}
+      }catch(e){if(!/permission/i.test(String(e?.code||e?.message||e)))throw e;}
     }
-    if(!code){showError("방을 만들 수 없습니다. 잠시 후 다시 시도해주세요.");return}
-    const r=ref(db,ROOT+"/"+code);
-    await withTimeout(set(r,initialState([makePlayer(myName)])));
-    const check=await withTimeout(get(r));
-    if(!check.exists()){
-      showError("방을 서버에 저장하지 못했습니다.\nFirebase 규칙(pianoRooms 쓰기 허용)과 databaseURL을 확인해주세요.");
-      return;
-    }
+    if(!r){showError("안전한 방을 만들 수 없습니다. 익명 로그인과 새 Piano Rules 적용 여부를 확인해주세요.");return;}
     roomCode=code;
     roomRef=r;
     mode="online";
-    openListener();
+    await openListener();
     showLobby();
   }catch(e){
     console.error(e);
@@ -313,42 +327,28 @@ async function joinRoom(){
   if(!/^\d{4}$/.test(code)){showError("4자리 방 코드를 입력해주세요.");return}
   setBusy(true);
   try{
+    await requireOnlineIdentity();
     const r=ref(db,ROOT+"/"+code);
-    const snap=await withTimeout(get(r));
-    if(!snap.exists()){
-      showError(`${code}번 방을 찾을 수 없습니다.\n코드를 다시 확인하거나, 방장이 방을 나가지 않았는지 확인해주세요.`);
-      return;
+    let joined=false;
+    for(let attempt=0;attempt<5;attempt++){
+      const snap=await withTimeout(get(r));
+      if(!snap.exists()){showError(`${code}번 방을 찾을 수 없습니다.`);return;}
+      const current=normalize(snap.val());
+      if(current.authVersion!==2){showError("이전 버전 방입니다. 방장에게 새 방을 요청해 주세요.");return;}
+      if(current.players.some(p=>p.id===clientId)){joined=true;break;}
+      if(current.phase!=="lobby"){showError("이미 시작된 게임입니다.");return;}
+      if(current.players.length>=4){showError("방이 가득 찼습니다. 최대 4명입니다.");return;}
+      const seat=ref(db,ROOT+"/"+code+"/players/"+current.players.length);
+      try{
+        const result=await withTimeout(runTransaction(seat,cur=>cur===null?makePlayer(myName):undefined,{applyLocally:false}));
+        if(result.committed){joined=true;break;}
+      }catch(e){if(!/permission/i.test(String(e?.code||e?.message||e)))throw e;}
     }
-
-    const player=makePlayer(myName);
-    let reason="";
-    const res=await withTimeout(runTransaction(r,cur=>{
-      if(cur===null)return cur;
-      normalize(cur);
-      reason="";
-      if(cur.players.some(p=>p.id===clientId))return cur;
-      if(cur.phase!=="lobby"){reason="started";return;}
-      if(cur.players.length>=4){reason="full";return;}
-      cur.players.push(player);
-      cur.logs.push(`${player.name}이 방에 참가했습니다.`);
-      return cur;
-    }));
-
-    if(!res.committed){
-      if(reason==="started")showError("이미 시작된 게임입니다.");
-      else if(reason==="full")showError("방이 가득 찼습니다. 최대 4명입니다.");
-      else showError("방에 참가하지 못했습니다. 다시 시도해주세요.");
-      return;
-    }
-    if(!res.snapshot.exists()){
-      showError("방이 방금 삭제되었습니다.");
-      return;
-    }
-
+    if(!joined){showError("방 참가에 실패했습니다. 방 상태 또는 새 Firebase Rules를 확인해주세요.");return;}
     roomCode=code;
     roomRef=r;
     mode="online";
-    openListener();
+    await openListener();
     showLobby();
   }catch(e){
     console.error(e);
@@ -358,10 +358,11 @@ async function joinRoom(){
   }
 }
 
-function openListener(){
+async function openListener(){
  if(mode!=="solo"){
-   const presence=ref(db,`pianoRooms/${roomCode}/presence/${clientId}`);
-   onDisconnect(presence).set(false).then(()=>set(presence,true)).catch(()=>showError("연결 종료 감지 실패"));
+   const presence=ref(db,ROOT+"/"+roomCode+"/presence/"+clientId);
+   await withTimeout(onDisconnect(presence).set(false));
+   await withTimeout(set(presence,true));
  }
   if(unsubscribe)unsubscribe();
   unsubscribe=onValue(roomRef,snap=>{
@@ -371,13 +372,18 @@ function openListener(){
       location.reload();
       return;
     }
-    if(mode!=="solo"&&(roomData.players||[]).some(p=>roomData.presence?.[p.id]===false)){
+    if(mode!=="solo"&&roomData.phase!=="finished"&&(roomData.players||[]).some(p=>roomData.presence?.[p.id]===false&&p.id!==clientId)){
       applyTx(current=>{
-        const gone=current.players.filter(p=>current.presence?.[p.id]===false);if(!gone.length)return;
-        if(current.phase==="lobby")current.players=current.players.filter(p=>current.presence?.[p.id]!==false);
-        else {current.winner="연결 종료 · 게임 종료";current.pending=null;}
-        if(!current.players.some(p=>p.id===current.hostId))current.hostId=current.players[0]?.id||"";
-        current.presence=current.presence||{};for(const p of gone)delete current.presence[p.id];return current;
+        const gone=current.players.find(p=>current.presence?.[p.id]===false&&p.id!==clientId);
+        if(!gone)return;
+        if(current.phase==="lobby"){
+          current.players=current.players.filter(p=>p.id!==gone.id);
+          if(current.hostId===gone.id)current.hostId=current.players[0]?.id||"";
+          current.presence=current.presence||{};delete current.presence[gone.id];
+        }else if(current.phase==="game"){
+          current.phase="finished";current.winner="연결 종료 · 게임 종료";current.pending=null;
+        }else return;
+        return current;
       }).catch(err=>showError(explainError(err)));return;
     }
     if(roomData.phase==="lobby")showLobby();
@@ -475,15 +481,23 @@ async function leaveRoom(){
   if(unsubscribe){unsubscribe();unsubscribe=null;}
   if(roomRef){
     try{
-      await withTimeout(tx(roomRef,current=>{
-        current.players=current.players.filter(p=>p.id!==clientId);
-        if(current.players.length===0)return null;
-        if(current.hostId===clientId){
-          current.hostId=current.players[0].id;
-          current.logs.push(`${current.players[0].name}이 새 호스트가 되었습니다.`);
-        }
-        return current;
-      }),6000);
+      const snapshot=await withTimeout(get(roomRef));
+      const state=normalize(snapshot.val());
+      if(state?.phase==="lobby"){
+        await withTimeout(tx(roomRef,current=>{
+          if(current.phase!=="lobby"||!current.players.some(p=>p.id===clientId))return;
+          current.players=current.players.filter(p=>p.id!==clientId);
+          if(current.players.length===0)return null;
+          current.presence=current.presence||{};delete current.presence[clientId];
+          if(current.hostId===clientId){
+            current.hostId=current.players[0].id;
+            current.logs.push(`${current.players[0].name}이 새 호스트가 되었습니다.`);
+          }
+          return current;
+        }),6000);
+      }else if(state?.players.some(p=>p.id===clientId)){
+        await withTimeout(set(ref(db,ROOT+"/"+roomCode+"/presence/"+clientId),false),6000);
+      }
     }catch(e){console.error(e);}
   }
   location.reload();
@@ -1288,6 +1302,7 @@ async function toggleItem(type){
         current.itemQueue=current.itemQueue.filter(x=>x!==type);
       }else{
         if(limit>0&&current.itemQueue.length>=limit)return;
+        if(current.itemQueue.length>=72)return;
         current.itemQueue.push(type);
       }
       return current;
