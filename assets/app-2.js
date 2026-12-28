@@ -310,7 +310,7 @@ async function createRoom(){
     roomRef=r;
     mode="online";
     await openListener();
-    showLobby();
+    if(!roomData||roomData.phase==="lobby")showLobby();
   }catch(e){
     console.error(e);
     showError(explainError(e));
@@ -349,7 +349,7 @@ async function joinRoom(){
     roomRef=r;
     mode="online";
     await openListener();
-    showLobby();
+    if(!roomData||roomData.phase==="lobby")showLobby();
   }catch(e){
     console.error(e);
     showError(explainError(e));
@@ -371,6 +371,10 @@ async function openListener(){
       alert("방이 삭제되었습니다.");
       location.reload();
       return;
+    }
+    if(mode!=="solo"&&!roomData.players.some(p=>p.id===clientId)){
+      alert("이 방에서 참가 정보가 삭제되었습니다. 다시 참가해주세요.");
+      location.reload();return;
     }
     if(mode!=="solo"&&roomData.phase!=="finished"&&(roomData.players||[]).some(p=>roomData.presence?.[p.id]===false&&p.id!==clientId)){
       applyTx(current=>{
