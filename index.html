@@ -72,6 +72,38 @@ body:not([data-fw-global-theme]) :is(.moveBtn,.modalBox button:not(.ghostBtn):no
 body:not([data-fw-global-theme]) :is(.itemBtn.selected,.key.target,.key.do){background:#e9d9f6;color:#503079;border-color:#8b58c2}
 body:not([data-fw-global-theme]) .drawCard{background:#eee0f6;color:#503079;border-color:#c6afce}
 </style>
+<style id="fw-gridlevel-polish-20261229">
+/* Project-specific workspace hierarchy; behavior, identities and data unchanged. */
+
+body:not([data-fw-global-theme]) .wrap{max-width:1200px;padding:18px 16px 70px}
+body:not([data-fw-global-theme]) .setup{max-width:900px;margin:10px auto 20px;padding:clamp(16px,3vw,30px)}
+body:not([data-fw-global-theme]) .piano-kicker{display:block;font-size:11px;letter-spacing:.12em;font-weight:850;color:#7344ac}
+body:not([data-fw-global-theme]) .setup h1{font-size:clamp(26px,4vw,38px);margin:4px 0 0}
+body:not([data-fw-global-theme]) .setup .sub{margin:5px 0 16px;line-height:1.55}
+body:not([data-fw-global-theme]) .piano-player{background:#f7eedf;border:1px solid #ded0bc;border-radius:14px;padding:12px}
+body:not([data-fw-global-theme]) .piano-player label{margin:0 0 4px;font-size:13px}
+body:not([data-fw-global-theme]) .piano-menu-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:14px}
+body:not([data-fw-global-theme]) .piano-menu-card{border:1px solid #c6afce;border-radius:16px;padding:15px;background:#fffaf0;min-width:0}
+body:not([data-fw-global-theme]) .piano-menu-card h2{font-size:19px;color:#503079;margin:0}
+body:not([data-fw-global-theme]) .piano-menu-card p{font-size:13px;line-height:1.6;margin:5px 0 10px;color:#62536e}
+body:not([data-fw-global-theme]) .piano-menu-card button{min-height:46px}
+body:not([data-fw-global-theme]) .piano-menu-card .settingsOpen{margin-top:8px}
+body:not([data-fw-global-theme]) .piano-menu-card #soloBtn{background:#7344ac;color:#fff9f0;border-color:#7344ac}
+body:not([data-fw-global-theme]) .rules{border:1px solid #c6afce;font-size:13px;line-height:1.7}
+body:not([data-fw-global-theme]) .status .player{min-width:0}
+body:not([data-fw-global-theme]) .piano-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(265px,330px);gap:12px;align-items:start}
+body:not([data-fw-global-theme]) .piano-workspace .boardPanel{padding:14px;min-width:0;overflow:hidden}
+body:not([data-fw-global-theme]) .piano-workspace .boardArea{width:100%;max-width:750px}
+body:not([data-fw-global-theme]) .piano-play-controls{display:flex;flex-direction:column;gap:10px;min-width:0}
+body:not([data-fw-global-theme]) .piano-play-controls .controls{display:flex;flex-direction:column;gap:10px;margin:0}
+body:not([data-fw-global-theme]) .piano-play-controls .box{padding:14px;border-radius:15px;min-width:0}
+body:not([data-fw-global-theme]) .piano-play-controls .piece-panel{margin:0!important}
+body:not([data-fw-global-theme]) .piano-play-controls :is(#drawBtn,#moveBtn){min-height:44px}
+body:not([data-fw-global-theme]) .piano-play-controls .turnTitle{font-size:11px;letter-spacing:.08em}
+body:not([data-fw-global-theme]) .piano-play-controls .drawCard{box-shadow:inset 0 0 0 2px #d3bde7}
+@media(max-width:780px){body:not([data-fw-global-theme]) .piano-workspace{grid-template-columns:minmax(0,1fr)}body:not([data-fw-global-theme]) .piano-workspace .boardArea{max-width:570px}body:not([data-fw-global-theme]) .piano-menu-grid{grid-template-columns:minmax(0,1fr)}body:not([data-fw-global-theme]) .wrap{padding:12px 10px 60px}body:not([data-fw-global-theme]) .piano-menu-card{padding:12px}body:not([data-fw-global-theme]) .piano-workspace .boardPanel{padding:9px}body:not([data-fw-global-theme]) .piano-play-controls .box{padding:12px}}
+
+</style>
 </head>
 <body>
 <header class="header">
@@ -87,22 +119,22 @@ body:not([data-fw-global-theme]) .drawCard{background:#eee0f6;color:#503079;bord
   <div class="tutorialActions"><button id="tutorialBack" type="button">이전</button><button id="tutorialNext" type="button">다음</button><button id="tutorialEnd" type="button">닫기</button></div>
 </section>
   <section id="setup" class="panel setup">
-    <h1>🎹 Formwheel_Piano</h1>
+    <span class="piano-kicker">FORMWHEEL BOARD GAME</span><h1>🎹 Formwheel Piano</h1>
     <div class="sub">Firebase 실시간 멀티플레이어 피아노 보드게임</div>
     <div id="conn" style="font-size:13px;font-weight:800;color:#6b7280;margin:-12px 0 14px">⏳ 서버 연결 확인 중...</div>
 
-    <div id="roomMenu">
+    <div id="roomMenu"><div class="piano-player">
       <label for="myName">내 이름</label>
-      <input id="myName" maxlength="12" placeholder="닉네임">
+      <input id="myName" maxlength="12" placeholder="닉네임"></div><div class="piano-menu-grid"><div class="piano-menu-card"><h2>온라인 대전</h2><p>방을 만들거나 친구의 방 코드로 참가합니다.</p>
 
       <button id="createBtn" class="primary" onclick="createRoom()">🎵 방 만들기</button>
 
       <label for="joinCode">방 코드로 참가</label>
       <input id="joinCode" maxlength="4" inputmode="numeric" placeholder="예: 1234">
-      <button id="joinBtn" class="secondary" onclick="joinRoom()">🚪 방 참가</button>
+      <button id="joinBtn" class="secondary" onclick="joinRoom()">🚪 방 참가</button></div><div class="piano-menu-card"><h2>혼자서 연습</h2><p>튜토리얼로 규칙을 익히고 컴퓨터와 대전할 수 있어요.</p>
 
       <button id="tutorialBtn" class="settingsOpen" onclick="openTutorial()">📖 직접 해보는 튜토리얼</button>
-      <button id="soloBtn" class="settingsOpen" onclick="openSoloModal()">🤖 솔로 모드 (컴퓨터와 대전)</button>
+      <button id="soloBtn" class="settingsOpen" onclick="openSoloModal()">🤖 솔로 모드 (컴퓨터와 대전)</button></div></div>
 
       <div id="error" class="error"></div>
 
@@ -140,14 +172,14 @@ body:not([data-fw-global-theme]) .drawCard{background:#eee0f6;color:#503079;bord
     <div id="rulesBar" class="rulesBar"></div>
     <div id="status" class="status"></div>
 
-    <section class="panel boardPanel">
+    <div class="piano-workspace"><section class="panel boardPanel"><div class="piano-kicker">BOARD · 음악의 길</div>
       <div class="boardArea">
         <div id="board" class="board"></div>
         <div id="centerText" class="center">FORMWHEEL<br>🎹</div>
       </div>
     </section>
 
-    <div class="controls">
+    <div class="piano-play-controls"><div class="controls">
       <section class="box">
         <div class="turnTitle">현재 차례</div>
         <div id="turnName" class="turnName">-</div>
@@ -170,13 +202,13 @@ body:not([data-fw-global-theme]) .drawCard{background:#eee0f6;color:#503079;bord
       </section>
     </div>
 
-    <section class="box" style="margin-top:14px">
+    <section class="box piece-panel" style="margin-top:14px">
       <b>움직일 말 선택</b>
       <div id="pieceRow" class="pieceRow"></div>
       <button id="moveBtn" class="moveBtn" onclick="moveSelected()">🎵 선택한 말 이동하기</button>
     </section>
 
-    <div id="log" class="log"></div>
+    </div></div><div id="log" class="log"></div>
   </section>
 
 </main>
